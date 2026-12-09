@@ -1,44 +1,39 @@
 const axios = require('axios');
-const axiosRetry = require('axios-retry').default;
-const log = require('../scripts/log.js');
-const { version } = require('../../package.json');
+const { version, homepage } = require('../../package.json');
 
-let requestCount = 0;
+const USER_AGENT = `Mozilla/5.0 (compatible; Cloudflare-WAF-Expressions/${version}; +${homepage})`;
 
-const api = axios.create({
-	baseURL: 'https://api.cloudflare.com/client/v4',
-	timeout: 30000,
-	headers: {
-		'User-Agent': `Mozilla/5.0 (compatible; Cloudflare-WAF-Expressions/${version}; +https://github.com/sefinek/Cloudflare-WAF-Expressions)`,
-		'Authorization': `Bearer ${process.env.CF_API_TOKEN}`,
-		'Accept': 'application/json',
-		'Cache-Control': 'no-cache',
-		'Connection': 'keep-alive',
-	},
-});
+const createApi = (baseURL, timeout, authHeaders) => {
+	let requests = 0;
 
-axiosRetry(api, {
-	retries: 3,
-	retryDelay: retryCount => retryCount * 7000,
-	retryCondition: error => {
-		return error.code === 'ECONNABORTED' || error.code === 'ENOTFOUND' || (error.response && error.response.status >= 500);
-	},
-	onRetry: (retryCount, err, requestConfig) => {
-		const status = err.response?.status ? `Status ${err.response.status}` : (err.code || err.message || 'Unknown error');
-		log(`${status} - retry #${retryCount} for ${requestConfig.url}\n${err.response?.data ? JSON.stringify(err.response.data) : err.message}`, 2);
-	},
-});
+	const instance = axios.create({
+		baseURL,
+		timeout,
+		headers: {
+			'User-Agent': USER_AGENT,
+			...authHeaders,
+			'Accept': 'application/json',
+			'Cache-Control': 'no-cache',
+			'Connection': 'keep-alive',
+		},
+	});
 
-api.interceptors.request.use(config => {
-	requestCount++;
-	return config;
-});
+	instance.interceptors.request.use(config => {
+		requests++;
+		return config;
+	});
 
-module.exports = {
-	axios: api,
-	getRequestCount: () => {
-		const count = requestCount;
-		requestCount = 0;
+	const takeRequestCount = () => {
+		const count = requests;
+		requests = 0;
 		return count;
-	},
+	};
+
+	return [instance, takeRequestCount];
 };
+
+const [axiosCf, getRequestCfCount] = createApi('https://api.cloudflare.com/client/v4', 30000, { 'Authorization': `Bearer ${process.env.CF_API_TOKEN}` });
+const [axiosSc, getRequestScCount] = createApi('https://api.sniffcat.com', 15000, { 'X-Secret-Token': process.env.SNIFFCAT_API_TOKEN });
+const [axiosAb, getRequestAbCount] = createApi('https://api.abuseipdb.com/api/v2', 20000, { 'Key': process.env.ABUSEIPDB_API_KEY });
+
+module.exports = { axiosCf, axiosSc, axiosAb, getRequestCfCount, getRequestScCount, getRequestAbCount };
