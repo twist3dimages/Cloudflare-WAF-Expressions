@@ -1,7 +1,8 @@
 {
   "name": "cf-waf-expressions",
-  "version": "3.1.0",
-  "homepage": "https://github.com/sefinek/Cloudflare-WAF-Expressions#readme",
+  "version": "3.7.1",
+  "private": true,
+  "homepage": "https://github.com/sefinek/Cloudflare-WAF-Expressions",
   "bugs": {
     "url": "https://github.com/sefinek/Cloudflare-WAF-Expressions/issues"
   },
@@ -11,26 +12,30 @@
   },
   "license": "GPL-3.0",
   "author": "Sefinek <contact@sefinek.net> (https://sefinek.net)",
+  "type": "commonjs",
   "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
   "scripts": {
+    "lint": "eslint .",
     "m": "ncu -u && npm install && npm update",
+    "probe:waf": "node data/tools/probeWAF.js",
     "pull": "git pull origin main",
-    "test": "jest",
+    "test": "node --test test/*.test.js",
     "update": "npm run pull && npm ci --omit=dev && pm2 restart cf-waf"
   },
   "dependencies": {
-    "axios": "^1.18.1",
-    "axios-retry": "^4.5.0",
-    "cron": "^4.4.0",
-    "simple-git": "^3.36.0"
+    "axios": "^1.22.0",
+    "cron": "^4.4.2",
+    "nodemailer": "^10.6.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/jest": "^30.0.0",
-    "globals": "^17.7.0",
-    "jest": "^30.4.2"
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
   },
-  "allowScripts": {
-    "unrs-resolver@1.12.2": true
+  "engines": {
+    "node": ">=22.13.0"
   }
 }
