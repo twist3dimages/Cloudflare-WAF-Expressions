@@ -12,16 +12,22 @@ If you find this repository useful, I would greatly appreciate it if you could g
 <img src="data/images/waf-custom-rules.png" alt="Cloudflare Web Application Firewall [WAF] Rules"> 
 
 
-## 🐈 SniffCat integration
-The script supports [SniffCat](https://sniffcat.com) - a service that provides a dynamic list of known malicious IP addresses.
-When `SNIFFCAT_API_TOKEN` is set, the script fetches IPs from the SniffCat API on every sync and merges them with the static `rules/ip-blocklist.txt` before uploading to Cloudflare Lists.
-This significantly extends the IP blocklist without any manual effort.
+## 🛑 SniffCat and AbuseIPDB integrations
+The script supports two external services that provide dynamic lists of known malicious IP addresses: [SniffCat](https://sniffcat.com) and [AbuseIPDB](https://www.abuseipdb.com).
+When you set `SNIFFCAT_API_TOKEN` and/or `ABUSEIPDB_API_KEY`, the script fetches IP addresses from the APIs on every sync and merges them with the static `rules/ip-blocklist.txt` before uploading to Cloudflare Lists.
+This significantly extends the IP blocklist without any manual effort. Both integrations work independently of each other - you can enable one, both, or neither.
 
-The integration can be controlled via two optional environment variables:
-- `SNIFFCAT_CONFIDENCE_MIN` - minimum confidence level (0-100) required to include an IP. Default: `78`.
-- `SNIFFCAT_LIMIT` - maximum number of IPs fetched per sync. Default: `3000`. Cloudflare allows up to 10,000 entries per list.
+Cloudflare allows up to 10,000 entries per list. Each integration can be configured via two optional environment variables:
 
-Without `SNIFFCAT_API_TOKEN`, the integration is skipped and only the static blocklist is used.
+**SniffCat:**
+- `SNIFFCAT_CONFIDENCE_MIN` - minimum confidence level (0-100) required to include an IP address. Default: `80`.
+- `SNIFFCAT_LIMIT` - maximum number of IP addresses fetched per sync. Default: `3000`.
+
+**AbuseIPDB:**
+- `ABUSEIPDB_CONFIDENCE_MIN` - minimum confidence score (0-100) required to include an IP address. Default: `75`.
+- `ABUSEIPDB_LIMIT` - maximum number of IP addresses fetched per sync. Default: `3000`. Cloudflare allows up to 10,000 entries per list.
+
+Without `SNIFFCAT_API_TOKEN` and `ABUSEIPDB_API_KEY`, both integrations are skipped and only the [static list](rules/ip-blocklist.txt) is used.
 
 
 ## 🛡️ What Can This List Block?
@@ -31,11 +37,8 @@ Without `SNIFFCAT_API_TOKEN`, the integration is skipped and only the static blo
 | [🧨 Part 2 - Malicious extensions & injections](https://github.com/sefinek/Cloudflare-WAF-Expressions/blob/main/rules/expressions.md#part2) | Blocks suspicious requests, exploits, path traversal, configuration file access attempts, and the use of CLI tools in URLs. | Block             |
 | [🤖 Part 3 - Unwanted bots](https://github.com/sefinek/Cloudflare-WAF-Expressions/blob/main/rules/expressions.md#part3)                     | Blocks unnecessary, harmful bots, scanners, and web scrapers.                                                               | Block             |
 | [🦕 Part 4 - Ancient browsers & IP blocklist](https://github.com/sefinek/Cloudflare-WAF-Expressions/blob/main/rules/expressions.md#part4)   | Blocks traffic from the Tor network, known malicious IP addresses, ASNs linked to botnets, and very outdated browsers.      | Block             |
-| [🗑️ Part 5 - Deprecated browsers & CMS](https://github.com/sefinek/Cloudflare-WAF-Expressions/blob/main/rules/expressions.md#part5)        | Enforces additional verification for outdated browsers (Chrome 73-122, Firefox 62-118), old OS versions, and CMS scanners.  | Managed Challenge |
+| [🗑️ Part 5 - Deprecated browsers & CMS](https://github.com/sefinek/Cloudflare-WAF-Expressions/blob/main/rules/expressions.md#part5)         | Enforces additional verification for outdated browsers (Chrome 73-121, Firefox 62-118), old OS versions, and CMS scanners.  | Managed Challenge |
 
-> [!IMPORTANT]  
-> It is recommended to **disable** `Bot Fight Mode` in the `Security` tab.  
-> Part 3 already controls which bots are blocked. Bot Fight Mode runs in parallel and may conflict with your rules.
 
 <div align="center">
    <h3>>> <a href="rules/expressions.md">View Main Expressions</a> <<</h3>
@@ -63,25 +66,26 @@ There's no need to add them manually, as the script takes care of everything for
    ```bash
    cd cf-expressions && npm install
    ```
-3. Copy the `.env.default` file and rename it to `.env`:
+3. Copy the `.env.example` file and rename it to `.env`:
    ```bash
-   cp .env.default .env
+   cp .env.example .env
    ```
 4. Open the `.env` file and configure the following variables:
-   - Set `NODE_ENV` to `production`
    - Paste your Account API token (Account → Manage account → Account API tokens) in place of `CF_API_TOKEN`. The token needs the following permissions:
      ![Where to create the Account API token](data/images/api-token-location.png)
      ![Required API token permissions](data/images/api-token-permissions.png)
 
 > [!NOTE]
-> Rules are deployed as WAF custom rules via the Rulesets API. The legacy Firewall Rules API was deprecated on 2025-06-15 and no longer accepts modifications. An old token may stop working if you use [User API Tokens](https://developers.cloudflare.com/fundamentals/api/get-started/create-token). Migrating to [Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens) is highly recommended.
+> Rules are deployed as WAF custom rules via the Rulesets API. The legacy Firewall Rules API was deprecated on 15.06.2025 and no longer accepts modifications. An old token may stop working if you use [User API Tokens](https://developers.cloudflare.com/fundamentals/api/get-started/create-token). Migrating to [Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens) is highly recommended.
 
    - Set `CF_ACCOUNT_ID` to your Cloudflare Account ID (32 characters, found in the URL: `dash.cloudflare.com/<account_id>/configurations/lists`) - required for IP list synchronization
-   - Set `CF_IP_BLOCKLIST_NAME` to a custom name for the managed IP list, or leave the default (`sefinek_cf_waf`)
+   - Set `CF_IP_BLOCKLIST_NAME` to a custom name for the managed IP list, leave the default (`sefinek_cf_waf`), or leave it empty to disable IP list synchronization entirely
      ![Cloudflare IP list with synced entries](data/images/cloudflare-ip-list.png)
    - Set `PHP_SUPPORT` to `true` if your website uses PHP (removes the Managed Challenge rule for `.php` files)
-   - Set `WORDPRESS_SUPPORT` to `true` if your website runs WordPress (removes the Managed Challenge rules for `/wp-content` and `/wp-includes` paths so themes, plugins, CSS and images load correctly; also set `PHP_SUPPORT=true`)
+   - Set `WORDPRESS_SUPPORT` to `true` if your website runs WordPress (removes the Managed Challenge rules for `/wp-admin`, `/wp-content` and `/wp-includes` paths so the admin panel, themes, plugins, CSS and images load correctly; also set `PHP_SUPPORT=true`)
+   - To enable PHP or WordPress only for selected domains, leave the flags at `false` and list the zones in `PHP_SUPPORT_ZONES` / `WORDPRESS_SUPPORT_ZONES` (comma-separated, e.g. `example.com,example.org`). A zone gets the support if the global flag is `true` or the zone is on the list
    - Set `SNIFFCAT_API_TOKEN` to include dynamic malicious IPs from [SniffCat](https://sniffcat.com) (optional, but highly recommended)
+   - Set `ABUSEIPDB_API_KEY` to include dynamic malicious IPs from [AbuseIPDB](https://www.abuseipdb.com) (optional, but highly recommended)
    ```bash
    nano .env
    ```
@@ -118,36 +122,13 @@ Part 4 references a Cloudflare Custom IP List (`ip.src in $sefinek_cf_waf`). To 
 > On the free Cloudflare plan, you can have only 1 custom IP list per account (up to 10,000 entries). Paid plans allow more. Remember to update it regularly as new entries are added to [`rules/ip-blocklist.txt`](rules/ip-blocklist.txt). The automatic method handles this for you.
 
 
-## 🔥 DDoS Protection (Additional Security Measures)
-Cloudflare offers many settings that need to be configured manually according to your preferences.
-In this tutorial, we will enable only those that will safeguard your server from DDoS attacks.
-Keep in mind that there are many more measures available to mitigate DDoS attacks.
+## 📥 How to Update
+The rules (`rules/expressions.md` and `rules/ip-blocklist.txt`) are downloaded automatically before every sync from `api.sefinek.net` (with GitHub as a fallback), so new rules reach you without updating the script. The API only publishes rule files that passed validation, and it always serves the newest rules in the format your version of the script understands. Each downloaded file is validated first: if it is broken or requires a newer version of the script, the last valid copy is kept and you get a warning.
 
-### 1: Creating DDoS L7 Ruleset
-#### Security > DDoS > Deploy a DDoS override
-1. **Override name:** DDoS L7 ruleset
-2. **Ruleset action:** Block
-3. **Ruleset sensitivity:** Default
-
-### 2: Rate Limits
-#### Security > Rate limiting rules > Create rule
-1. **Rule name:** Default rate limit
-2. Expression: `(starts_with(http.request.uri.path, "/"))`
-   - **Field:** URI Path
-   - **Operator:** starts with
-   - **Value:** /
-3. When rate exceeds…
-   - **Requests:** 200 (you should adjust this value yourself based on your website's traffic)
-   - **Period:** 10 seconds
-4. Then take action…
-   - **Choose action:** Block
-5. For duration…
-   - **Duration:** 10 seconds
-
-### 3: Good to Know
-1. Make sure that your server's IP address has not been leaked.
-2. Your server should accept only requests coming from Cloudflare. Accessing your website directly, bypassing Cloudflare, should not be possible.
-3. Configure rate limits on your server to reduce its load during a DDoS attack.
+The script itself is not updated automatically. When a new version is available, you will see a notification in the logs (and via email/Discord, if configured). To update, navigate to the project directory and run:
+```bash
+npm run update
+```
 
 
 ## 🗑️ Cleanup Tool
@@ -168,4 +149,3 @@ Your contribution will be appreciated and will help keep this list up-to-date an
 
 ## 🔖 GNU GPL v3 License
 Copyright © 2023-2026 [Sefinek](https://sefinek.net)
-
